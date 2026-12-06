@@ -1307,7 +1307,7 @@ window.TWCards=(()=>{
 
 
 function clean(b){return b.replace(/<[Tt]hink(?:ing)?>((?:(?!<\/[Tt]hink(?:ing)?>)[\s\S])*)<\/[Tt]hink(?:ing)?>/g,(_,t)=>{let e='';try{e=encodeURIComponent(t.trim())}catch{}return '\n\uE000TWTHINK'+e+'\uE001\n'}).replace(/<parallel_line_drive\b[^>]*>[\s\S]*?<\/parallel_line_drive\s*>/gi,'\n').replace(/<\/?(?:tw-story|story_scene|locator|parallel_line)\b[^>]*>/gi,'\n').replace(/<!--[\s\S]*?-->/g,'\n').replace(/<\/?(?:[Ii]nterleaving|content|[Tt]hink(?:ing)?)>/g,'').replace(/\n{3,}/g,'\n\n');}
-function extract(s){const text=String(s??'');const match=text.match(/^((?:<[Tt]hink(?:ing)?>(?:(?!<\/[Tt]hink(?:ing)?>)[\s\S])*<\/[Tt]hink(?:ing)?>|(?!(?<=^|\n)[ \t]*<tw-story>)[\s\S])*)(?<=^|\n)[ \t]*<tw-story>((?:<[Tt]hink(?:ing)?>(?:(?!<\/[Tt]hink(?:ing)?>)[\s\S])*<\/[Tt]hink(?:ing)?>|<\/tw-story>(?:\s|<[Tt]hink(?:ing)?>(?:(?!<\/[Tt]hink(?:ing)?>)[\s\S])*<\/[Tt]hink(?:ing)?>|<\/?[Ii]nterleaving>)*<tw-story>|(?!<\/?tw-story>|\x60\x60\x60|<(?!(?:\/?(?:[Tt][Ww]-(?!story\b)[A-Za-z]+|image|imgthink|img|br|b|i|em|strong|u|s|p|span|font|center|small|del|mark|sub|sup|[Tt]ag_think|[Ii]nterleaving|content|[Tt]hink(?:ing)?))\b|!--)[A-Za-z\u3400-\u9fff!\/])[\s\S])*)<\/tw-story>[ \t]*(?=\r?\n|$)(?![\s\S]*\n[ \t]*<tw-story>)/);if(match)return clean(match[2]);const scene=text.match(/(?<=^|\n)[ \t]*<story_scene\b[^>]*>([\s\S]*?)<\/story_scene\s*>[ \t]*(?=\r?\n|$)/i);return scene?clean(scene[1]):null;}
+function extract(s){const text=String(s??'');const match=text.match(/^((?:<[Tt]hink(?:ing)?>(?:(?!<\/[Tt]hink(?:ing)?>)[\s\S])*<\/[Tt]hink(?:ing)?>|(?!(?<=^|\n)[ \t]*<tw-story>)[\s\S])*)(?<=^|\n)[ \t]*<tw-story>((?:<[Tt]hink(?:ing)?>(?:(?!<\/[Tt]hink(?:ing)?>)[\s\S])*<\/[Tt]hink(?:ing)?>|<\/tw-story>(?:\s|<[Tt]hink(?:ing)?>(?:(?!<\/[Tt]hink(?:ing)?>)[\s\S])*<\/[Tt]hink(?:ing)?>|<\/?[Ii]nterleaving>)*<tw-story>|(?!<\/?tw-story>|\x60\x60\x60|<(?!(?:\/?(?:[Tt][Ww]-(?!story\b)[A-Za-z]+|image|imgthink|img|br|b|i|em|strong|u|s|p|span|font|center|small|del|mark|sub|sup|[Tt]ag_think|[Ii]nterleaving|content|[Tt]hink(?:ing)?))\b|!--)[A-Za-z\u3400-\u9fff!\/])[\s\S])*)<\/tw-story>[ \t]*(?=\r?\n|$|<)(?![\s\S]*\n[ \t]*<tw-story>)/);if(match)return clean(match[2]);const scene=text.match(/(?<=^|\n)[ \t]*<story_scene\b[^>]*>([\s\S]*?)<\/story_scene\s*>[ \t]*(?=\r?\n|$|<)/i);return scene?clean(scene[1]):null;}
 const guestColors=['#b9c8d6','#d6c6a4','#b3d1c1','#d7b6b1','#c3bcde','#a8cdd8','#d9c4ae','#bfd3ac','#d3b9d0','#c8d0d6'],guestSigils=['◇','✧','❧','†','♢','✦'];
 function nameHash(text){let n=2166136261;for(const ch of text)n=Math.imul(n^ch.codePointAt(0),16777619);return n>>>0;}
 // Listed characters keep their own colour and sigil; anyone else gets a stable pair from the name.
@@ -8053,5 +8053,71 @@ window.addEventListener('pagehide',()=>{disposed=true;clearTimeout(wake);wake=0;
 
 
 
+</script>
+<script id="tw-prose-fit-height">
+(function () {
+  const body = document.body;
+  if (!body || window.parent === window) return;
+
+  let parentOrigin;
+  try { parentOrigin = window.parent.location.origin; } catch {}
+  if (!parentOrigin || parentOrigin === 'null') {
+    try { parentOrigin = new URL(document.referrer).origin; } catch {}
+  }
+
+  let animation = 0;
+  let lastHeight = 0;
+  function measure() {
+    animation = 0;
+    // The root element's scrollHeight cannot shrink below the current iframe viewport.
+    const height = Math.ceil(Math.max(body.scrollHeight, body.offsetHeight, body.getBoundingClientRect().height));
+    if (!Number.isFinite(height) || height <= 0) return;
+
+    try {
+      const frame = window.frameElement;
+      if (frame) {
+        const pixels = `${height}px`;
+        if (frame.style.height !== pixels) frame.style.height = pixels;
+        if (frame.style.minHeight !== pixels) frame.style.minHeight = pixels;
+        if (frame.style.maxHeight !== 'none') frame.style.maxHeight = 'none';
+        if (frame.getAttribute('scrolling') !== 'no') frame.setAttribute('scrolling', 'no');
+      }
+    } catch {}
+
+    if (height !== lastHeight && parentOrigin && parentOrigin !== 'null') {
+      window.parent.postMessage({ type: 'tw-prose-height', height }, parentOrigin);
+    }
+    lastHeight = height;
+  }
+
+  function schedule() {
+    if (!animation) animation = requestAnimationFrame(measure);
+  }
+
+  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
+  resize?.observe(body);
+  const mutation = typeof MutationObserver === 'function' ? new MutationObserver(schedule) : null;
+  mutation?.observe(body, { childList: true, subtree: true });
+  window.addEventListener('load', schedule);
+  window.addEventListener('resize', schedule);
+  document.addEventListener('load', schedule, true);
+  document.fonts?.ready.then(schedule);
+
+  let attempts = 0;
+  const timer = setInterval(() => {
+    schedule();
+    if (++attempts === 40) clearInterval(timer);
+  }, 250);
+  window.addEventListener('pagehide', () => {
+    clearInterval(timer);
+    cancelAnimationFrame(animation);
+    resize?.disconnect();
+    mutation?.disconnect();
+    window.removeEventListener('load', schedule);
+    window.removeEventListener('resize', schedule);
+    document.removeEventListener('load', schedule, true);
+  }, { once: true });
+  schedule();
+})();
 </script>
 </body></html>
